@@ -1,1 +1,7 @@
 project_id = "ehwynatzsctzqiijfyjo"
+[auth.mfa]
+max_enrolled_factors = 10
+
+[auth.mfa.totp]
+enroll_enabled = true
+verify_enabled = true
