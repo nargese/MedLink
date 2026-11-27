@@ -11,16 +11,27 @@ type AdminContext = {
   claims: { aal?: string };
 };
 
+
+
 async function assertSuperAdmin(ctx: AdminContext): Promise<void> {
-  if (ctx.claims?.aal !== "aal2") throw new Error("MFA requise.");
+  if (ctx.claims?.aal !== "aal2") {
+    throw new Error("MFA requise.");
+  }
+
   const { data, error } = await ctx.supabase.rpc("has_role", {
     _user_id: ctx.userId,
     _role: "super_admin",
   });
-  if (error || data !== true) {
-    throw new Error("Accès réservé au Super Admin.");
+
+  if (error) {
+    throw new Error("Vérification des droits impossible.");
   }
+
+  if (data !== true) {
+throw new Error("Accès refusé. Accès réservé au Super Admin.");  }
 }
+
+
 
 export const listUsers = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
@@ -74,7 +85,7 @@ export const createAccount = createServerFn({ method: "POST" })
     const uid = creation.data.user.id;
     const bannedUntil = creation.data.user.banned_until;
     if (typeof bannedUntil !== "string" || Date.parse(bannedUntil) <= Date.now()) {
-      throw new Error("Suspension initiale non confirmée. Vérifiez le compte dans Supabase.");
+      throw new Error("Échec de la suspension initiale. Vérifiez le compte dans Supabase.");
     }
 
     
@@ -94,13 +105,13 @@ try {
   });
 } catch {
   throw new Error(
-    "Finalisation incertaine : le compte reste suspendu. Vérifiez-le dans Supabase."
+    "Résultat de la finalisation inconnu : le compte reste suspendu. Vérifiez-le dans Supabase."
   );
 }
 
 if (finalization.error) {
   throw new Error(
-    "Finalisation non confirmée : le compte reste suspendu. Vérifiez-le dans Supabase."
+    "Échec de la finalisation du compte : le compte reste suspendu. Vérifiez-le dans Supabase."
   );
 }
 
@@ -112,7 +123,7 @@ if (finalization.error) {
       throw new Error("Activation incertaine : vérifiez le statut du compte dans Supabase.");
     });
     if (activation.error || !activation.data.user) {
-      throw new Error("Activation non confirmée : vérifiez le statut du compte dans Supabase.");
+      throw new Error("Échec : activation non confirmée : vérifiez le statut du compte dans Supabase.");
     }
     return { id: uid };
   });
