@@ -1,0 +1,92 @@
+name: Tests MedLink
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - run: npm ci
+      - run: npx tsc --noEmit
+      - run: npm test
+
+  sql:
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: local-test-only
+          POSTGRES_DB: medlink_tests
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d medlink_tests"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      PGHOST: localhost
+      PGPORT: '5432'
+      PGUSER: postgres
+      PGPASSWORD: local-test-only
+      PGDATABASE: medlink_tests
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Installer le client PostgreSQL
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client
+
+      - name: Préparer la base de test
+        run: psql -X -v ON_ERROR_STOP=1 -1 -f tests/sql/bootstrap.sql
+
+      - name: Tester les transactions administrateur
+        run: psql -X -v ON_ERROR_STOP=1 -f tests/sql/admin-atomic.test.sql
+      - name: Creer la base RLS
+        run: createdb medlink_rls_tests
+
+      - name: Preparer les politiques RLS
+        run: psql -X -v ON_ERROR_STOP=1 -d medlink_rls_tests -f tests/sql/integration-bootstrap.sql
+
+      - name: Tester l'isolation des patients
+        run: psql -X -v ON_ERROR_STOP=1 -d medlink_rls_tests -f tests/sql/patient-isolation.test.sql
+
+      - name: Tester l'isolation des donnees medicales
+        run: psql -X -v ON_ERROR_STOP=1 -d medlink_rls_tests -f tests/sql/patient-medical-isolation.test.sql
+
+      - name: Tester les acces praticien et le niveau MFA
+        run: psql -X -v ON_ERROR_STOP=1 -d medlink_rls_tests -f tests/sql/practitioner-access.test.sql
+
+      - name: Tester les protections des ecritures patient
+        run: psql -X -v ON_ERROR_STOP=1 -d medlink_rls_tests -f tests/sql/patient-write-guards.test.sql
+
+      - name: Tester la creation des documents par le praticien
+        run: psql -X -v ON_ERROR_STOP=1 -d medlink_rls_tests -f tests/sql/practitioner-document-write.test.sql
+
+      - name: Tester la protection des champs du rendez-vous
+        run: psql -X -v ON_ERROR_STOP=1 -d medlink_rls_tests -f tests/sql/patient-appointment-tampering.test.sql
+
+      - name: Tester les droits super administrateur
+        run: psql -X -v ON_ERROR_STOP=1 -d medlink_rls_tests -f tests/sql/super-admin-roles.test.sql
+
+      - name: Tester la finalisation des comptes integree
+        run: psql -X -v ON_ERROR_STOP=1 -d medlink_rls_tests -f tests/sql/account-finalization-integration.test.sql
+
+      - name: Tester le blocage des comptes suspendus
+        run: psql -X -v ON_ERROR_STOP=1 -d medlink_rls_tests -f tests/sql/suspended-account-access.test.sql

@@ -50,6 +50,13 @@ yarn-debug.log*
 yarn-error.log*
 
 
+# Supabase local metadata
+supabase/.temp/
+supabase/.branches/
+
+# Jenkins temporary files
+.jenkins-sql-container
+
 # Sauvegardes PostgreSQL locales
 /backups/
 
